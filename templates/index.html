@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <meta name="description" content="Explore TV show ratings, schedules, casts, and episodes using TVMaze.">
+  <title>TVMaze | Show Explorer</title>
+  <link rel="preconnect" href="https://static.tvmaze.com">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/styles.css') }}">
+  <script src="{{ url_for('static', filename='js/app.js') }}" defer></script>
+</head>
+<body>
+  <div class="page-shell">
+    <header class="site-header">
+      <a class="brand" href="/" aria-label="TVMaze Show Explorer home">
+        <span class="brand-icon" aria-hidden="true">T</span>
+        <span>SCREEN<span class="brand-light">/</span>FINDER</span>
+      </a>
+      <span class="header-note"><span class="live-dot"></span> TV GUIDE &amp; DISCOVERY</span>
+    </header>
+
+    <main>
+      <section class="hero" aria-labelledby="page-title">
+        <div class="hero-copy">
+          <p class="eyebrow">The story behind the screen</p>
+          <h1 id="page-title">Find your<br><span>next favourite.</span></h1>
+          <p class="hero-description">Search the TVMaze catalogue for shows, ratings, schedules, cast, and episode guides.</p>
+        </div>
+        <div class="search-panel">
+          <label for="show-query">Search television shows</label>
+          <form id="search-form" role="search">
+            <div class="search-control">
+              <span class="search-icon" aria-hidden="true"></span>
+              <input id="show-query" name="q" type="search" placeholder="Try “Severance” or “The Bear”" minlength="2" maxlength="100" autocomplete="off" required>
+              <button id="search-button" type="submit">Search <span aria-hidden="true">↗</span></button>
+            </div>
+          </form>
+          <p class="search-hint">Search results are matched against TVMaze show listings.</p>
+        </div>
+      </section>
+
+      <div id="status-message" class="status-message" role="status" aria-live="polite" hidden></div>
+
+      <section id="results-section" class="results-section" aria-labelledby="results-heading" hidden>
+        <div class="section-heading">
+          <div>
+            <p class="eyebrow">Your search</p>
+            <h2 id="results-heading">Choose a show</h2>
+          </div>
+          <span id="results-count" class="results-count"></span>
+        </div>
+        <div id="search-results" class="results-grid"></div>
+      </section>
+
+      <section id="details-section" class="details-section" aria-labelledby="show-title" hidden>
+        <div class="section-heading detail-heading">
+          <div>
+            <p class="eyebrow">Show profile</p>
+            <h2>All the details</h2>
+          </div>
+          <a id="tvmaze-show-link" class="source-link" href="https://www.tvmaze.com/" target="_blank" rel="noopener noreferrer">View on TVMaze <span aria-hidden="true">↗</span></a>
+        </div>
+
+        <article class="show-card">
+          <div id="show-poster" class="poster-wrap"></div>
+          <div class="show-overview">
+            <div class="show-kickers">
+              <span id="show-type" class="type-badge"></span>
+              <span id="show-status" class="status-badge"></span>
+            </div>
+            <h2 id="show-title" class="show-title"></h2>
+            <div id="show-genres" class="genre-list"></div>
+            <p id="show-summary" class="show-summary"></p>
+            <div id="show-facts" class="facts-grid"></div>
+          </div>
+          <aside class="rating-card" aria-label="TVMaze rating">
+            <span class="rating-label">TVMAZE RATING</span>
+            <strong id="show-rating" class="rating-score"></strong>
+            <span class="rating-out-of">/ 10</span>
+            <span class="rating-caption">Community score</span>
+          </aside>
+        </article>
+
+        <div class="detail-grid">
+          <section class="content-panel schedule-panel" aria-labelledby="schedule-heading">
+            <div class="panel-heading">
+              <span class="panel-icon" aria-hidden="true">◷</span>
+              <div><p class="eyebrow">When to watch</p><h3 id="schedule-heading">Schedule &amp; network</h3></div>
+            </div>
+            <div id="schedule-details" class="schedule-details"></div>
+          </section>
+
+          <section class="content-panel cast-panel" aria-labelledby="cast-heading">
+            <div class="panel-heading">
+              <span class="panel-icon" aria-hidden="true">✦</span>
+              <div><p class="eyebrow">On screen</p><h3 id="cast-heading">Main cast</h3></div>
+              <span id="cast-count" class="panel-count"></span>
+            </div>
+            <div id="cast-list" class="cast-grid"></div>
+          </section>
+
+          <section class="content-panel episodes-panel" aria-labelledby="episodes-heading">
+            <div class="panel-heading">
+              <span class="panel-icon" aria-hidden="true">▤</span>
+              <div><p class="eyebrow">Air dates &amp; runtimes</p><h3 id="episodes-heading">Episode guide</h3></div>
+              <span id="episode-mode" class="panel-count"></span>
+            </div>
+            <div id="episode-list" class="episode-list"></div>
+          </section>
+        </div>
+      </section>
+    </main>
+
+    <footer class="site-footer">
+      <p>Show information and images provided by <a href="https://www.tvmaze.com/" target="_blank" rel="noopener noreferrer">TVMaze</a> under CC BY-SA.</p>
+      <p>TVMaze lists television shows and episodes; standalone film search is not supported.</p>
+    </footer>
+  </div>
+</body>
+</html>
