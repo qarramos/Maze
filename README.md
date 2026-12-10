@@ -31,12 +31,18 @@ Tests mock TVMaze responses, so they do not depend on internet access or change 
 
 - Fuzzy TV show search with selectable matches for similarly named listings.
 - TVMaze community rating, poster, summary, genres, status, type, premiere/end dates, language, and official site availability.
+- Catalog screening flags: ratings of 8.0 or higher are marked highly rated; missing ratings are flagged for review; English-language documentaries display an in-app content-review alert.
+- Clickable screening rules browse the full TVMaze show catalog in pages and display matching shows; use “Scan next catalog page” to continue finding matches.
 - Regular airtime, network or streaming channel, broadcast country, and listed runtime.
 - Main cast with character names and portraits when available.
 - Upcoming episodes, or recent episodes when none are scheduled, including season/episode numbers, air dates, airtimes, and runtimes when listed.
 - Clear empty-result, missing-show, connectivity, timeout, invalid-response, and rate-limit messages.
 
 Some fields may be absent from TVMaze for a given listing. Episode airtimes and show schedule times are presented as published by TVMaze; the app displays the channel timezone when provided.
+
+The screening flags are triage aids, not acquisition or scheduling decisions. Documentary matching is case-insensitive, and a missing rating is treated as unavailable rather than as a score of zero.
+
+The catalog browser requests one TVMaze show-index page at a time (up to 250 shows per page). Continue scanning until the app reports that it has reached the end to see all matches; TVMaze may rate-limit requests, in which case the page can be retried after the indicated delay.
 
 ## Data attribution
 

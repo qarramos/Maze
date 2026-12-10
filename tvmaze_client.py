@@ -57,6 +57,17 @@ def search_shows(query):
     return results
 
 
+def get_show_index_page(page):
+    """Return one page from TVMaze's paginated show index."""
+    if isinstance(page, bool) or not isinstance(page, int) or page < 0:
+        raise ValueError("Show index pages must be non-negative integers.")
+
+    shows = _get_json("shows", {"page": page})
+    if not isinstance(shows, list) or any(not isinstance(show, dict) for show in shows):
+        raise TVMazeError("TVMaze returned an unexpected show index response.")
+    return shows
+
+
 def get_show_details(show_id):
     """Return show details with cast and episodes embedded in one response."""
     details = _get_json(

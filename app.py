@@ -1,5 +1,7 @@
 """Flask web application for searching TVMaze shows and their details."""
 
+import math
+
 from flask import Flask, jsonify, render_template, request
 
 from .tvmaze_client import (
@@ -7,11 +9,48 @@ from .tvmaze_client import (
     TVMazeNotFoundError,
     TVMazeRateLimitError,
     get_show_details,
+    get_show_index_page,
     search_shows,
 )
 
+CATALOG_RULES = {"highly_rated", "missing_rating", "english_documentary"}
+
 app = Flask(__name__)
 app.json.sort_keys = False
+
+
+def _matches_catalog_rule(show, rule):
+    """Return whether a TVMaze show matches one supported screening rule."""
+    if rule == "highly_rated":
+        rating_data = show.get("rating")
+        rating = rating_data.get("average") if isinstance(rating_data, dict) else None
+        return (
+            isinstance(rating, (int, float))
+            and not isinstance(rating, bool)
+            and math.isfinite(rating)
+            and rating >= 8
+        )
+
+    if rule == "missing_rating":
+        rating_data = show.get("rating")
+        rating = rating_data.get("average") if isinstance(rating_data, dict) else None
+        return not (
+            isinstance(rating, (int, float))
+            and not isinstance(rating, bool)
+            and math.isfinite(rating)
+        )
+
+    language = show.get("language")
+    genres = show.get("genres")
+    return (
+        isinstance(language, str)
+        and language.strip().casefold() == "english"
+        and isinstance(genres, list)
+        and any(
+            isinstance(genre, str) and genre.strip().casefold() == "documentary"
+            for genre in genres
+        )
+    )
 
 
 @app.get("/")
@@ -38,6 +77,33 @@ def search():
     except TVMazeError as error:
         return jsonify(error=str(error)), 502
     return jsonify(results=results)
+
+
+@app.get("/api/catalog")
+def catalog():
+    """Return matches from one page of TVMaze's show index."""
+    rule = request.args.get("rule", "").strip()
+    if rule not in CATALOG_RULES:
+        return jsonify(error="Choose a supported catalog rule."), 400
+
+    try:
+        page = int(request.args.get("page", "0"))
+    except ValueError:
+        return jsonify(error="Catalog page must be a non-negative integer."), 400
+    if page < 0:
+        return jsonify(error="Catalog page must be a non-negative integer."), 400
+
+    try:
+        shows = get_show_index_page(page)
+    except TVMazeNotFoundError:
+        return jsonify(results=[], next_page=None, complete=True, scanned=0)
+    except TVMazeRateLimitError as error:
+        return jsonify(error=str(error)), 503, {"Retry-After": "5"}
+    except TVMazeError as error:
+        return jsonify(error=str(error)), 502
+
+    results = [show for show in shows if _matches_catalog_rule(show, rule)]
+    return jsonify(results=results, next_page=page + 1, complete=False, scanned=len(shows))
 
 
 @app.get("/api/shows/<int:show_id>")
