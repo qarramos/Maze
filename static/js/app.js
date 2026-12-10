@@ -8,9 +8,30 @@ const statusMessage = document.querySelector("#status-message");
 const resultsSection = document.querySelector("#results-section");
 const searchResults = document.querySelector("#search-results");
 const resultsCount = document.querySelector("#results-count");
+const resultsHeading = document.querySelector("#results-heading");
+const resultsScanStatus = document.querySelector("#results-scan-status");
+const loadMoreCatalogButton = document.querySelector("#load-more-catalog");
 const detailsSection = document.querySelector("#details-section");
+const CATALOG_RULES = {
+  highly_rated: {
+    title: "Highly rated shows",
+    emptyMessage: "No highly rated shows found on the catalog pages scanned so far.",
+  },
+  missing_rating: {
+    title: "Shows with missing ratings",
+    emptyMessage: "No shows with missing ratings found on the catalog pages scanned so far.",
+  },
+  english_documentary: {
+    title: "English-language documentaries",
+    emptyMessage: "No English-language documentaries found on the catalog pages scanned so far.",
+  },
+};
 let activeSearch;
 let activeDetails;
+let activeCatalogRequest;
+let activeCatalogRule = null;
+let nextCatalogPage = null;
+let catalogMatches = [];
 
 /**
  * Request a same-origin JSON endpoint and turn server errors into readable messages.
@@ -82,20 +103,59 @@ function addImage(container, image, alt, fallback) {
 }
 
 /**
+ * Apply the catalog screening rules to the TVMaze fields.
+ */
+function getBusinessRules(show) {
+  const rating = show.rating?.average;
+  const hasRating = typeof rating === "number" && Number.isFinite(rating);
+  const genres = Array.isArray(show.genres) ? show.genres : [];
+  const isEnglish = typeof show.language === "string"
+    && show.language.trim().toLowerCase() === "english";
+  const isDocumentary = genres.some((genre) =>
+    typeof genre === "string" && genre.trim().toLowerCase() === "documentary");
+
+  return {
+    rating,
+    hasRating,
+    highlyRated: hasRating && rating >= 8,
+    missingRating: !hasRating,
+    englishDocumentary: isEnglish && isDocumentary,
+  };
+}
+
+/**
+ * Add business-rule flags using text-only DOM nodes.
+ */
+function renderBusinessFlags(container, rules) {
+  container.replaceChildren();
+  if (rules.highlyRated) {
+    container.append(textElement("span", "Highly rated · 8.0+", "business-flag rating-flag"));
+  }
+  if (rules.missingRating) {
+    container.append(textElement("span", "Rating unavailable · review needed", "business-flag missing-rating-flag"));
+  }
+  if (rules.englishDocumentary) {
+    container.append(textElement("span", "English documentary · review alert", "business-flag documentary-flag"));
+  }
+}
+
+/**
  * Render selectable show matches from a TVMaze search response.
  */
-function renderSearchResults(results) {
+function renderSearchResults(results, { heading = "Choose a show", emptyMessage = "No TV shows matched that search. Try another title." } = {}) {
   searchResults.replaceChildren();
+  resultsHeading.textContent = heading;
   resultsCount.textContent = `${results.length} ${results.length === 1 ? "match" : "matches"}`;
   resultsSection.hidden = false;
 
   if (!results.length) {
-    searchResults.append(textElement("p", "No TV shows matched that search. Try another title.", "empty-note"));
+    searchResults.append(textElement("p", emptyMessage, "empty-note"));
     return;
   }
 
   for (const result of results) {
-    const show = result.show;
+    const show = result.show || result;
+    const rules = getBusinessRules(show);
     const button = document.createElement("button");
     button.type = "button";
     button.className = "result-card";
@@ -111,14 +171,90 @@ function renderSearchResults(results) {
     const year = show.premiered ? show.premiered.slice(0, 4) : "Year unknown";
     const network = show.network?.name || show.webChannel?.name || show.type || "TV show";
     copy.append(textElement("span", `${year} · ${network}`, "result-meta"));
-    if (show.rating?.average != null) {
-      copy.append(textElement("span", `★ ${show.rating.average.toFixed(1)} / 10`, "result-rating"));
+    if (rules.hasRating) {
+      copy.append(textElement("span", `★ ${rules.rating.toFixed(1)} / 10`, "result-rating"));
     }
+    const businessFlags = document.createElement("span");
+    businessFlags.className = "business-flags result-business-flags";
+    renderBusinessFlags(businessFlags, rules);
+    copy.append(businessFlags);
 
     button.append(imageWrap, copy);
     button.addEventListener("click", () => loadShow(show.id));
     searchResults.append(button);
   }
+}
+
+/**
+ * Load one TVMaze show-index page and append shows that match the selected rule.
+ */
+async function loadNextCatalogPage() {
+  if (!activeCatalogRule || nextCatalogPage === null || !activeCatalogRequest) return;
+
+  const controller = activeCatalogRequest;
+  const rule = activeCatalogRule;
+  const page = nextCatalogPage;
+  loadMoreCatalogButton.disabled = true;
+  loadMoreCatalogButton.textContent = "Scanning catalog page…";
+  resultsScanStatus.hidden = false;
+  resultsScanStatus.textContent = `Scanning TVMaze catalog page ${page + 1}…`;
+  setStatus("Loading matching shows…", "loading");
+
+  try {
+    const payload = await fetchJson(
+      `/api/catalog?rule=${encodeURIComponent(rule)}&page=${page}`,
+      controller.signal,
+    );
+    if (activeCatalogRequest !== controller || activeCatalogRule !== rule) return;
+
+    catalogMatches.push(...payload.results);
+    nextCatalogPage = payload.next_page;
+    renderSearchResults(catalogMatches, {
+      heading: CATALOG_RULES[rule].title,
+      emptyMessage: CATALOG_RULES[rule].emptyMessage,
+    });
+    resultsCount.textContent = `${catalogMatches.length} ${catalogMatches.length === 1 ? "match" : "matches"}`;
+    resultsScanStatus.textContent = payload.complete
+      ? `Finished scanning the TVMaze catalog. ${catalogMatches.length} matching shows found.`
+      : `Scanned catalog page ${page + 1}. ${catalogMatches.length} matching shows found so far.`;
+    loadMoreCatalogButton.hidden = payload.complete;
+    loadMoreCatalogButton.textContent = "Scan next catalog page";
+    setStatus("");
+  } catch (error) {
+    if (error.name !== "AbortError" && activeCatalogRequest === controller) {
+      resultsScanStatus.textContent = "The catalog page could not be loaded. Retry when ready.";
+      loadMoreCatalogButton.hidden = false;
+      loadMoreCatalogButton.textContent = "Retry catalog page";
+      setStatus(error.message, "error");
+    }
+  } finally {
+    if (activeCatalogRequest === controller) loadMoreCatalogButton.disabled = false;
+  }
+}
+
+/**
+ * Start a catalog scan for one of the visible business rules.
+ */
+async function loadCatalogRule(rule) {
+  if (!Object.hasOwn(CATALOG_RULES, rule)) return;
+
+  activeCatalogRequest?.abort();
+  activeSearch?.abort();
+  activeDetails?.abort();
+  activeCatalogRequest = new AbortController();
+  activeCatalogRule = rule;
+  nextCatalogPage = 0;
+  catalogMatches = [];
+  detailsSection.hidden = true;
+  resultsSection.hidden = false;
+  searchResults.replaceChildren();
+  resultsHeading.textContent = CATALOG_RULES[rule].title;
+  resultsCount.textContent = "Searching catalog…";
+  resultsScanStatus.hidden = false;
+  resultsScanStatus.textContent = "Catalog pages are checked progressively; continue scanning to find all matches.";
+  loadMoreCatalogButton.hidden = true;
+  setStatus("");
+  await loadNextCatalogPage();
 }
 
 /**
@@ -245,12 +381,19 @@ function renderEpisodes(episodes) {
  */
 function renderShowDetails(details) {
   const show = details.show;
+  const rules = getBusinessRules(show);
   const title = show.name || "Untitled show";
   document.querySelector("#show-title").textContent = title;
   document.querySelector("#show-type").textContent = show.type || "TV show";
   document.querySelector("#show-status").textContent = show.status || "Status unknown";
-  document.querySelector("#show-rating").textContent = show.rating?.average == null
-    ? "—" : show.rating.average.toFixed(1);
+  document.querySelector("#show-rating").textContent = rules.hasRating ? rules.rating.toFixed(1) : "—";
+  document.querySelector(".rating-out-of").hidden = !rules.hasRating;
+  renderBusinessFlags(document.querySelector("#show-business-flags"), rules);
+  const documentaryAlert = document.querySelector("#documentary-alert");
+  documentaryAlert.hidden = !rules.englishDocumentary;
+  documentaryAlert.textContent = rules.englishDocumentary
+    ? "Content review alert: English-language documentary. Consider it for documentary review; this flag is not an acquisition or scheduling decision."
+    : "";
   document.querySelector("#show-summary").textContent = summaryText(show.summary);
 
   const genres = document.querySelector("#show-genres");
@@ -313,10 +456,17 @@ searchForm.addEventListener("submit", async (event) => {
   }
 
   activeSearch?.abort();
+  activeCatalogRequest?.abort();
+  activeCatalogRequest = null;
+  activeCatalogRule = null;
+  nextCatalogPage = null;
+  catalogMatches = [];
   activeSearch = new AbortController();
   activeDetails?.abort();
   searchButton.disabled = true;
   resultsSection.hidden = true;
+  resultsScanStatus.hidden = true;
+  loadMoreCatalogButton.hidden = true;
   detailsSection.hidden = true;
   setStatus("Searching TVMaze…", "loading");
 
@@ -330,3 +480,8 @@ searchForm.addEventListener("submit", async (event) => {
     searchButton.disabled = false;
   }
 });
+
+document.querySelectorAll("[data-catalog-rule]").forEach((button) => {
+  button.addEventListener("click", () => loadCatalogRule(button.dataset.catalogRule));
+});
+loadMoreCatalogButton.addEventListener("click", loadNextCatalogPage);
